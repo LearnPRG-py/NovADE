@@ -1,0 +1,33 @@
+// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
+#[tauri::command]
+fn greet(name: &str) -> String {
+    format!("Hello, {}! You've been greeted from Rust!", name)
+}
+
+use std::process::Command;
+
+#[tauri::command]
+fn run_compiler(source: String) -> Result<String, String> {
+    std::fs::write("../../Rocket++/Parser/test.rpp", source).map_err(|e| e.to_string())?;
+    let output = Command::new("../../Rocket++/Parser/test")
+        .output()
+        .map_err(|e| e.to_string())?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+
+    if output.status.success() {
+        Ok(stdout)
+    } else {
+        Err(format!("{}\n{}", stdout, stderr))
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![greet, run_compiler])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
