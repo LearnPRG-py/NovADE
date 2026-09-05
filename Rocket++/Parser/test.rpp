@@ -1,79 +1,60 @@
-# This is fully custom made by gemini
 Rocket {
     NoseCone {
         Type: "Ogive"
-        Diameter: 54mm
-        Length: 10cm
+        Diameter: 65mm
+        Length: 150mm
         Material: 1200kg/m^3
         Thickness: 2mm
-        Shoulder {
-            Diameter: 50mm
-            Length: 50mm
-        }
-        Parachute {
-            Diameter: 600mm
-            Thickness: 0.1mm
-            Material: 1100kg/m^3
-        }
     }
 
     BodyTube {
-        Diameter: 54mm
-        Length: 800mm
+        Diameter: 65mm
+        Length: 700mm
         Thickness: 2mm
         Material: 1200kg/m^3
     }
 
     Fins {
-        Count: 3
-        Material: 700kg/m^3
-        Thickness: 3mm
+        Count: 4
+        Material: 35kg/m^3
+        Thickness: 6mm
         Position_From_Bottom: 0mm
         Shape {
             Type: "Trapezoid"
-            RootChord: 120mm
-            TipChord: 60mm
-            Height: 70mm
-            Side2: 80mm
+            RootChord: 15cm
+            TipChord: 8cm
+            Height: 10cm
+            Side2: 14cm
         }
     }
 
     Motor {
-        Name: "Cesaroni H100"
-        TotalImpulse: 240Ns
-        BurnTime: 2.4s
-        MassWithFuel: 0.25kg
-        DryMass: 0.12kg
+        Name: "In-house KNDX F72"
+        TotalImpulse: 72Ns
+        BurnTime: 3s
+        MassWithFuel: 150g
+        DryMass: 90g
         Position_From_Bottom: 0mm
         Shape {
             Type: "Cylinder"
             Diameter: 29mm
-            Length: 200mm
+            Length: 110mm
         }
         Curve [
-            {
-                time: 0.0s, force: 0N
-            }
-            {
-                time: 0.1s, force: 120N
-            }
-            {
-                time: 1.2s, force: 100N
-            }
-            {
-                time: 2.4s, force: 0N
-            }
+            {time: 0.0s, force: 0N}
+            {time: 0.3s, force: 30N}
+            {time: 3.0s, force: 24N}
         ]
     }
 
-    AvBay {
+    AvionicsBay {
         Shape {
-            Type: "Cylinder"
-            Diameter: 50mm
-            Length: 150mm
+            Type: "Cuboid"
+            Length: 60mm
+            Width: 40mm
+            Height: 20mm
         }
-        Material: 1100kg/m^3
-        Position_From_Top: 300mm
+        Material: 30kg/m^3
+        Position_From_Bottom: 400mm
     }
 }
-  

@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from "react";
-import reactLogo from "./assets/react.svg";
 import { invoke } from "@tauri-apps/api/core";
 import Editor from "@monaco-editor/react";
 import * as THREE from "three";
@@ -87,7 +86,7 @@ Rocket {
     }
 }
   `;
-  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const delay = (ms: number | undefined) => new Promise((resolve) => setTimeout(resolve, ms));
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rocketGroupRef = useRef<THREE.Group | null>(null);
@@ -138,7 +137,7 @@ Rocket {
       const radius = orbitRadiusRef.current ?? 2;
 
       camera.position.x = target.x + radius * Math.cos(theta);
-      camera.position.y = target.y + radius * 0.4; // some height offset relative to target, tweak to taste
+      camera.position.y = target.y + radius * 0.4;
       camera.position.z = target.z + radius * Math.sin(theta);
       camera.lookAt(target);
 
@@ -146,15 +145,13 @@ Rocket {
     }
 
     animate();
-
-    // Clean up animation frame and observer when component unmounts
     return () => {
       cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
       renderer.dispose();
     };
   }, []);
-  const [editorValue, setEditorValue] = useState(defaultCodeValue);
+  const [_editorValue, setEditorValue] = useState(defaultCodeValue);
   const [terminalOutput, setTerminalOutput] = useState("Ready.");
 
   async function onCompile(source: String) {
@@ -172,7 +169,7 @@ Rocket {
       );
       const rocket = fn(THREE);
       rocket.rotateX(Math.PI);
-      rocket.position.y += 0.85; // this offset is also a magic-number smell, see below
+      rocket.position.y += 0.85;
 
       if (rocketGroupRef.current) {
         sceneRef.current?.remove(rocketGroupRef.current);
@@ -180,14 +177,13 @@ Rocket {
       rocketGroupRef.current = rocket;
       sceneRef.current?.add(rocket);
 
-      // NEW — compute bounding box and set orbit target/radius from it
       const box = new THREE.Box3().setFromObject(rocket);
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z);
 
-      orbitTargetRef.current = center; // new ref, replaces hardcoded (0, 0.5, 0)
-      orbitRadiusRef.current = maxDim * 1.5; // new ref, replaces hardcoded radius = 2
+      orbitTargetRef.current = center;
+      orbitRadiusRef.current = maxDim * 1.5;
 
       if (rocketGroupRef.current) {
         sceneRef.current?.remove(rocketGroupRef.current);
@@ -225,7 +221,7 @@ Rocket {
       document.body.removeChild(link);
       URL.revokeObjectURL(link.href);
 
-      await new Promise((resolve) => setTimeout(resolve, 300)); // stagger
+      await new Promise((resolve) => setTimeout(resolve, 300));
     }
   }
   return (
@@ -250,8 +246,8 @@ Rocket {
                 ],
                 tokenizer: {
                   root: [
-                    [/[A-Z][a-zA-Z_]*(?=\s*\{)/, "keyword"], // block names like Rocket, NoseCone
-                    [/[a-zA-Z_]+(?=:)/, "attribute"], // Type, Diameter, etc before colon
+                    [/[A-Z][a-zA-Z_]*(?=\s*\{)/, "keyword"],
+                    [/[a-zA-Z_]+(?=:)/, "attribute"],
                     [/[{}]/, "@brackets"],
                     [/[\[\]]/, "delimiter.bracket"],
                     [/".*?"/, "string"],
@@ -263,16 +259,16 @@ Rocket {
                 base: "vs-dark",
                 inherit: true,
                 rules: [
-                  { token: "keyword", foreground: "569CD6" }, // blue
-                  { token: "attribute", foreground: "CE9178" }, // orange
-                  { token: "brackets", foreground: "C586C0" }, // purple
+                  { token: "keyword", foreground: "569CD6" },
+                  { token: "attribute", foreground: "CE9178" },
+                  { token: "brackets", foreground: "C586C0" },
                   { token: "number", foreground: "B5CEA8" },
                   { token: "string", foreground: "D7BA7D" },
                 ],
                 colors: {},
               });
               monaco.languages.registerCompletionItemProvider("novade", {
-                provideCompletionItems: (model, position) => {
+                provideCompletionItems: (model: { getWordUntilPosition: (arg0: any) => any; }, position: { lineNumber: any; }) => {
                   const word = model.getWordUntilPosition(position);
                   const range = {
                     startLineNumber: position.lineNumber,
@@ -367,7 +363,7 @@ Rocket {
                   "8",
                   "9",
                 ],
-                provideCompletionItems: (model, position) => {
+                provideCompletionItems: (model: { getValueInRange: (arg0: { startLineNumber: any; startColumn: number; endLineNumber: any; endColumn: any; }) => any; }, position: { lineNumber: any; column: any; }) => {
                   const textUntilPosition = model.getValueInRange({
                     startLineNumber: position.lineNumber,
                     startColumn: 1,

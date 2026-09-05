@@ -13,6 +13,7 @@
 
 std::string Parser::program_ = Utils::ReadFileToString("/Users/aryankrishnan/NovADE/Rocket++/Parser/test.rpp");
 std::vector<VariableDeclaration> Parser::variables_ = {};
+std::vector<Point> Parser::profile_;
 
 namespace {
 std::vector<Token> tokens;
@@ -624,16 +625,16 @@ int Parser::semantic_analysis() {
           if (i < 3) {
             std::cerr << "A polygon can't have less than 3 vertices!"
                       << "\n";
+            return 1;
           }
-          return 1;
         } else {
           if (x.value().type != TypeName::kLength ||
               y.value().type != TypeName::kLength) {
             std::cerr << "All polygon coordinates (x and y) need to be in a "
                          "length unit, like cm."
                       << "\n";
+            return 1;
           }
-          return 1;
         }
       }
     } else {
@@ -699,11 +700,6 @@ int Parser::semantic_analysis() {
 // some middleware interface layer (it shouldn't be in the parser). This value
 // is used for checking for stability based on CP and CG and thrust/weight ratio
 // based on mass.
-
-struct Point {
-  double x;
-  double y;
-};
 
 int Parser::transpiler() {
   // The goal of this function is to convert the already analyzed AST into
@@ -814,7 +810,7 @@ int Parser::transpiler() {
   cylinder.push_back({0, body_radius - body_tube_thickness});
   cylinder.push_back({0, body_radius}); // Seal
   // Start writing the needed threejs code using lathe
-  std::ofstream outFile("../../novade-frontend/public/out.js");
+  std::ofstream outFile("../novade-frontend/public/out.js");
   if (!outFile.is_open()) {
     std::cerr << "Error opening file!" << std::endl;
     return 1;
@@ -889,7 +885,7 @@ int Parser::transpiler() {
                                           std::to_string(i) + "/y");
     while (x.has_value() && y.has_value()) {
       fin_points.push_back(
-          {std::stof(y.value().value), std::stof(y.value().value)});
+          {std::stof(x.value().value), std::stof(y.value().value)});
       i++;
       x = Parser::FindVariableWithName("Rocket/Fins/Shape/Points/" +
                                        std::to_string(i) + "/x");
@@ -969,6 +965,7 @@ outFile
       << "    rocket.updateMatrixWorld(true);\n"
       << "    return rocket;\n"
       << "}\n";
+  profile_ = std::move(profile);
   return 0;
 }
 
