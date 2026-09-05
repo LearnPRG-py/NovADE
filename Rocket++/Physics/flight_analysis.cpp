@@ -1,8 +1,9 @@
 #include "flight_analysis.h"
 #include "../Parser/SyntaxData.h"
 #include "../Parser/core_parser.h"
-#include <set>
 #include <cmath>
+#include <set>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -131,7 +132,8 @@ SolidProperties GetNoseConeProperties() {
     float r2 = Parser::profile_[i + 1].y;
     float dx = std::abs(Parser::profile_[i + 1].x - Parser::profile_[i].x);
     float segment_volume = M_PI * (r1 * r1 + r2 * r2) / 2.0f * dx;
-    float segment_cg = (Parser::profile_[i].x + Parser::profile_[i + 1].x) / 2.0f;
+    float segment_cg =
+        (Parser::profile_[i].x + Parser::profile_[i + 1].x) / 2.0f;
 
     volume += sign * segment_volume;
     moment += sign * segment_volume * segment_cg;
@@ -277,4 +279,129 @@ MassProperties FindMassProperties() {
   }
   float cg = total_moment / total_mass;
   return {total_mass, cg};
+}
+
+float GetNoseConeCP() {
+  std::string type =
+      Parser::FindVariableWithName("Rocket/NoseCone/Type").value().value;
+  float length = std::stof(
+      Parser::FindVariableWithName("Rocket/NoseCone/Length").value().value);
+  float diameter = std::stof(
+      Parser::FindVariableWithName("Rocket/NoseCone/Diameter").value().value);
+
+  if (type == "\"Conic\"") {
+    return (2.0f / 3.0f) * length;
+  } else if (type == "\"Ogive\"") {
+    return diameter > 2.0f * length ? length / 3.0f : (7.0f / 15.0f) * length;
+  } else if (type == "\"Elliptical\"") {
+    return length / 3.0f;
+  } else if (type == "\"Parabolic\"") {
+    return (7.0f / 15.0f) * length;
+  } else if (type == "\"Haack\"") {
+    return length / 2.0f;
+  }
+  return length / 2.0f;
+}
+
+struct FinAeroProperties {
+  float cn;
+  float cp_x;
+};
+
+FinAeroProperties GetFinAeroProperties() {
+  const std::string shape_base = "Rocket/Fins/Shape";
+  VariableDeclaration var =
+      Parser::FindVariableWithName(shape_base + "/Type").value();
+
+  float root_chord, tip_chord, height, l;
+
+  if (var.value == "\"Trapezoid\"") {
+    root_chord = std::stof(
+        Parser::FindVariableWithName(shape_base + "/RootChord").value().value);
+    tip_chord = std::stof(
+        Parser::FindVariableWithName(shape_base + "/TipChord").value().value);
+    height = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Height").value().value);
+    float side2 = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Side2").value().value);
+    l = std::sqrt(side2 * side2 - height * height);
+  } else if (var.value == "\"Rectangle\"") {
+    root_chord = tip_chord = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Length").value().value);
+    height = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Width").value().value);
+    l = 0.0f;
+  } else if (var.value == "\"Parallelogram\"") {
+    root_chord = tip_chord = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Length").value().value);
+    height = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Height").value().value);
+    float side2 = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Side2").value().value);
+    l = std::sqrt(side2 * side2 - height * height);
+  }
+
+  float count = std::stof(
+      Parser::FindVariableWithName("Rocket/Fins/Count").value().value);
+  float body_diameter = std::stof(
+      Parser::FindVariableWithName("Rocket/BodyTube/Diameter").value().value);
+  float body_radius = body_diameter / 2.0f;
+
+  float k_fb = 1.0f + body_radius / (height + body_radius);
+  float cn =
+      k_fb *
+      (4.0f * count * (height / body_diameter) * (height / body_diameter)) /
+      (1.0f + std::sqrt(1.0f + (2.0f * l / (root_chord + tip_chord)) *
+                                   (2.0f * l / (root_chord + tip_chord))));
+
+  float cp_x =
+      l * (root_chord + 2.0f * tip_chord) / (3.0f * (root_chord + tip_chord)) +
+      (1.0f / 6.0f) * (root_chord + tip_chord -
+                       (root_chord * tip_chord) / (root_chord + tip_chord));
+
+  return {cn, cp_x};
+}
+
+float FindCenterOfPressure() {
+  const float kCnNose = 2.0f;
+
+  float nose_length = std::stof(
+      Parser::FindVariableWithName("Rocket/NoseCone/Length").value().value);
+  float body_length = std::stof(
+      Parser::FindVariableWithName("Rocket/BodyTube/Length").value().value);
+  float fin_position_from_bottom =
+      std::stof(Parser::FindVariableWithName("Rocket/Fins/Position_From_Bottom")
+                    .value()
+                    .value);
+  float root_chord_lookup = std::stof(
+      Parser::FindVariableWithName("Rocket/Fins/Shape/RootChord").has_value()
+          ? Parser::FindVariableWithName("Rocket/Fins/Shape/RootChord")
+                .value()
+                .value
+          : Parser::FindVariableWithName("Rocket/Fins/Shape/Length")
+                .value()
+                .value);
+
+  float nose_cp = GetNoseConeCP();
+  FinAeroProperties fins = GetFinAeroProperties();
+
+  // Fin root leading edge, in rocket-top coordinates.
+  float fin_leading_edge =
+      nose_length + body_length - fin_position_from_bottom - root_chord_lookup;
+  float fin_cp = fin_leading_edge + fins.cp_x;
+
+  float total_cn = kCnNose + fins.cn;
+  float total_moment = kCnNose * nose_cp + fins.cn * fin_cp;
+
+  return total_moment / total_cn;
+}
+
+FlightAnalysis GetRocketStatistics() {
+    MassProperties mass_props = FindMassProperties();
+    float cp = FindCenterOfPressure();
+      float body_diam = std::stof(Parser::FindVariableWithName("Rocket/BodyTube/Diameter")
+                .value()
+                .value);
+    std::cout << "Flight analysis completed successfully!" << std::endl;
+    return {mass_props.mass, mass_props.cg, cp, (cp - mass_props.cg)/body_diam};
 }

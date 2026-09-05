@@ -12,7 +12,8 @@ struct MassProperties {
 };
 
 struct FlightAnalysis {
-  MassProperties mass_properties;
+  float mass;
+  float cg;
   float cp;
   float stability;
 };
@@ -38,5 +39,7 @@ struct FinProperties {
 };
 
 MassProperties FindMassProperties();
+float FindCenterOfPressure();
+FlightAnalysis GetRocketStatistics();
 
 #endif // FLIGHT_ANALYSIS_H_
