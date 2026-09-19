@@ -38,6 +38,7 @@ struct FinProperties {
   float mass;
 };
 
+float GetFinArea();
 MassProperties FindMassProperties();
 float FindCenterOfPressure();
 FlightAnalysis GetRocketStatistics();

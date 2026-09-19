@@ -8,8 +8,10 @@ use std::process::Command;
 
 #[tauri::command]
 fn run_compiler(source: String) -> Result<String, String> {
-    std::fs::write("../../Rocket++/Parser/test.rpp", source).map_err(|e| e.to_string())?;
-    let output = Command::new("../../Rocket++/Parser/test")
+    let rocket_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Rocket++");
+    std::fs::write(rocket_dir.join("Parser/test.rpp"), source).map_err(|e| e.to_string())?;
+    let output = Command::new(rocket_dir.join("test"))
+        .current_dir(&rocket_dir)
         .output()
         .map_err(|e| e.to_string())?;
 

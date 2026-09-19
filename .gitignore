@@ -4,4 +4,10 @@ Rocket++/Parser/.DS_Store
 Rocket++/Parser/out.html
 Rocket++/Parser/out.js
 Rocket++/Parser/test
+Rocket++/test
+Rocket++/build/
 novade-frontend/public/out.js
+.vscode/settings.json
+Rocket++/test
+Rocket++/sim_output.csv
+Rocket++/sim_grapher.py

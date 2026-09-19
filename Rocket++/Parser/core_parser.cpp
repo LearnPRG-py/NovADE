@@ -975,33 +975,33 @@ int Parser::Compile() {
     auto end = std::chrono::steady_clock::now();
     auto duration =
         std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-    std::cout << "Failure! Time taken: " << duration.count() << " microseconds. With\n";
+    std::cout << "Failure to Tokenize! Time taken: " << duration.count() << " microseconds. With\n";
     return 1;
   }
   if (Parse() != 0) {
     auto end = std::chrono::steady_clock::now();
     auto duration =
         std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-    std::cout << "Failure! Time taken: " << duration.count() << " microseconds. With\n";
+    std::cout << "Failure to Parse! Time taken: " << duration.count() << " microseconds. With\n";
     return 1;
   }
   if (semantic_analysis() != 0) {
     auto end = std::chrono::steady_clock::now();
     auto duration =
         std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-    std::cout << "Failure! Time taken: " << duration.count() << " microseconds. With\n";
+    std::cout << "Failure in Analysis! Time taken: " << duration.count() << " microseconds. With\n";
     return 1;
   }
   if (transpiler() != 0) {
     auto end = std::chrono::steady_clock::now();
     auto duration =
         std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-    std::cout << "Failure! Time taken: " << duration.count() << " microseconds. With\n";
+    std::cout << "Failure to Transpile! Time taken: " << duration.count() << " microseconds. With\n";
     return 1;
   }
   auto end = std::chrono::steady_clock::now();
   auto duration =
       std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-  std::cout << "Success! Time taken: " << duration.count() << " microseconds.\n";
+  std::cout << "Success! Time taken: " << duration.count() << " microseconds.\n \n";
   return 0;
 }

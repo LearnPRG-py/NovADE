@@ -308,6 +308,44 @@ struct FinAeroProperties {
   float cp_x;
 };
 
+float GetFinArea() {
+  const std::string shape_base = "Rocket/Fins/Shape";
+  VariableDeclaration var =
+      Parser::FindVariableWithName(shape_base + "/Type").value();
+
+  float area;
+
+  if (var.value == "\"Trapezoid\"") {
+    float root_chord = std::stof(
+        Parser::FindVariableWithName(shape_base + "/RootChord").value().value);
+    float tip_chord = std::stof(
+        Parser::FindVariableWithName(shape_base + "/TipChord").value().value);
+    float height = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Height").value().value);
+
+    area = (root_chord + tip_chord) * height / 2.0f;
+  } else if (var.value == "\"Rectangle\"") {
+    float length = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Length").value().value);
+    float width = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Width").value().value);
+
+    area = length * width;
+  } else if (var.value == "\"Parallelogram\"") {
+    float length = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Length").value().value);
+    float height = std::stof(
+        Parser::FindVariableWithName(shape_base + "/Height").value().value);
+
+    area = length * height;
+  }
+
+  float count = std::stof(
+      Parser::FindVariableWithName("Rocket/Fins/Count").value().value);
+
+  return area * count;
+}
+
 FinAeroProperties GetFinAeroProperties() {
   const std::string shape_base = "Rocket/Fins/Shape";
   VariableDeclaration var =

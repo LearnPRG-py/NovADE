@@ -1,0 +1,264 @@
+#include "simulation.h"
+#include "../Parser/core_parser.h"
+#include "flight_analysis.h"
+#include "helpers/pid.h"
+#include "helpers/quaternion.h"
+
+#include <algorithm>
+#include <cmath>
+
+SimData run_full_sim(const SimSettings &settings,
+                     const SimPoint &initial_conditions) {
+  SimData sim_data;
+  sim_data.push_back(initial_conditions);
+
+  // Fetch simulation parameters from the parser.
+  float burn_time = std::stof(
+      Parser::FindVariableWithName("Rocket/Motor/BurnTime").value().value);
+  std::vector<std::pair<float, float>> thrust_curve;
+  auto curve_var = Parser::FindVariableWithName("Rocket/Motor/Curve/0/time");
+  if (curve_var.has_value()) {
+    for (int i = 0; i < 32; ++i) {
+      auto time_var = Parser::FindVariableWithName("Rocket/Motor/Curve/" +
+                                                   std::to_string(i) + "/time");
+      auto force_var = Parser::FindVariableWithName(
+          "Rocket/Motor/Curve/" + std::to_string(i) + "/force");
+      if (time_var.has_value() && force_var.has_value()) {
+        float time = std::stof(time_var.value().value);
+        float force = std::stof(force_var.value().value);
+        thrust_curve.push_back({time, force});
+      } else {
+        break; // No more valid entries
+      }
+    }
+  }
+  float length_total =
+      std::stof(Parser::FindVariableWithName("Rocket/BodyTube/Length")
+                    .value()
+                    .value) +
+      std::stof(
+          Parser::FindVariableWithName("Rocket/NoseCone/Length").value().value);
+
+  Quaternion quaternion_class;
+  PIDController pid_x(settings.pid_settings_x.kp, settings.pid_settings_x.ki,
+                      settings.pid_settings_x.kd,
+                      settings.pid_settings_x.max_output,
+                      settings.pid_settings_x.min_output);
+  PIDController pid_z(settings.pid_settings_z.kp, settings.pid_settings_z.ki,
+                      settings.pid_settings_z.kd,
+                      settings.pid_settings_z.max_output,
+                      settings.pid_settings_z.min_output);
+  PIDController pid_roll(
+      settings.pid_settings_roll.kp, settings.pid_settings_roll.ki,
+      settings.pid_settings_roll.kd, settings.pid_settings_roll.max_output,
+      settings.pid_settings_roll.min_output);
+
+  float lateral_area =
+      std::stof(Parser::FindVariableWithName("Rocket/BodyTube/Diameter")
+                    .value()
+                    .value) *
+      std::stof(
+          Parser::FindVariableWithName("Rocket/BodyTube/Length").value().value);
+  lateral_area +=
+      std::stof(Parser::FindVariableWithName("Rocket/NoseCone/Diameter")
+                    .value()
+                    .value) *
+      std::stof(Parser::FindVariableWithName("Rocket/NoseCone/Length")
+                    .value()
+                    .value) /
+      2.0f; // Approximation for nose cone
+
+  FlightAnalysis flight_analysis = GetRocketStatistics();
+  float mass_initial = flight_analysis.mass;
+  float cg = flight_analysis.cg;
+  float cp = flight_analysis.cp;
+  float stability = flight_analysis.stability;
+  float fin_area = GetFinArea();
+
+  float body_radius =
+      std::stof(Parser::FindVariableWithName("Rocket/BodyTube/Diameter")
+                    .value()
+                    .value) /
+      2.0f;
+  float inertia_tensor_pitch_yaw =
+      (1.0f / 12.0f) * mass_initial * length_total * length_total +
+      (1.0f / 4.0f) * mass_initial * body_radius * body_radius;
+
+  float inertia_tensor_roll = 0.5f * mass_initial * body_radius * body_radius;
+
+  // Find dry mass and mass w propellant
+  float dry_mass = std::stof(
+      Parser::FindVariableWithName("Rocket/Motor/DryMass").value().value);
+  float mass_with_propellant = std::stof(
+      Parser::FindVariableWithName("Rocket/Motor/MassWithFuel").value().value);
+  float mass = mass_initial;
+  for (float t = settings.time_step; t <= settings.total_time;
+       t += settings.time_step) {
+    SimPoint new_point;
+
+    // Thrust Force Calculation
+    float thrust_force = 0.0f;
+    if (t <= burn_time) {
+      if (thrust_curve.empty()) {
+        thrust_force =
+            std::stof(Parser::FindVariableWithName("Rocket/Motor/TotalImpulse")
+                          .value()
+                          .value) /
+            burn_time;
+      } else {
+        for (size_t i = 0; i < thrust_curve.size() - 1; ++i) {
+          if (t >= thrust_curve[i].first && t <= thrust_curve[i + 1].first) {
+            float time_diff = thrust_curve[i + 1].first - thrust_curve[i].first;
+            float force_diff =
+                thrust_curve[i + 1].second - thrust_curve[i].second;
+            float time_ratio = (t - thrust_curve[i].first) / time_diff;
+            thrust_force = thrust_curve[i].second + time_ratio * force_diff;
+            break;
+          }
+        }
+      }
+      mass = mass_initial - (mass_with_propellant - dry_mass) * (t / burn_time);
+    }
+
+    float air_density = 1.225f;
+    float drag_coefficient = 0.5f;
+    float frontal_area =
+        3.14159f * std::pow(std::stof(Parser::FindVariableWithName(
+                                          "Rocket/BodyTube/Diameter")
+                                          .value()
+                                          .value) /
+                                2,
+                            2);
+
+    float frontal_drag_force = 0.0f;
+    float velocity = sim_data.empty() ? 0.0f : sim_data.back().velocity.y;
+    if (velocity != 0) {
+      frontal_drag_force = 0.5f * air_density * drag_coefficient *
+                           frontal_area * velocity * velocity * velocity /
+                           std::abs(velocity);
+    }
+
+    float gravity_force = -mass * 9.81f;
+    float x_drag_force = 0.0f;
+    velocity = sim_data.empty() ? 0.0f : sim_data.back().velocity.x;
+    float drag_coefficient_x = 1.0f;
+    float rel_wind_vel_x = velocity - settings.wind_speed.x;
+    if (rel_wind_vel_x != 0) {
+      x_drag_force = 0.5f * air_density * drag_coefficient_x * lateral_area *
+                     rel_wind_vel_x * rel_wind_vel_x * rel_wind_vel_x /
+                     std::abs(rel_wind_vel_x);
+    }
+
+    float z_drag_force = 0.0f;
+    velocity = sim_data.empty() ? 0.0f : sim_data.back().velocity.z;
+    float drag_coefficient_z = 1.0f;
+    float rel_wind_vel_z = velocity - settings.wind_speed.z;
+    if (rel_wind_vel_z != 0) {
+      z_drag_force = 0.5f * air_density * drag_coefficient_z * lateral_area *
+                     rel_wind_vel_z * rel_wind_vel_z * rel_wind_vel_z /
+                     std::abs(rel_wind_vel_z);
+    }
+
+    if (settings.control_mechanism == ControlMechanism::kTVC) {
+      if (rel_wind_vel_z != 0 && rel_wind_vel_x != 0) {
+        x_drag_force += 0.25f * air_density * drag_coefficient_x * fin_area *
+                        rel_wind_vel_x * rel_wind_vel_x * rel_wind_vel_x /
+                        std::abs(rel_wind_vel_x);
+        z_drag_force += 0.25f * air_density * drag_coefficient_z * fin_area *
+                        rel_wind_vel_z * rel_wind_vel_z * rel_wind_vel_z /
+                        std::abs(rel_wind_vel_z);
+      }
+    }
+
+    // Controllers (operate on previous state)
+    float controller_x_force = 0.0f;
+    float controller_z_force = 0.0f;
+    switch (settings.control_mechanism) {
+    case ControlMechanism::kTVC: {
+      new_point.controller_output.x = pid_x.update(
+          0.0f,
+          quaternion_class.QuaternionToEuler(sim_data.back().orientation).pitch,
+          settings.time_step);
+      new_point.controller_output.y = pid_z.update(
+          0.0f,
+          quaternion_class.QuaternionToEuler(sim_data.back().orientation).yaw,
+          settings.time_step);
+      new_point.controller_output.roll = 0.0f;
+      controller_x_force = sin(new_point.controller_output.x) * thrust_force;
+      controller_z_force = sin(new_point.controller_output.y) * thrust_force;
+      thrust_force *= cos(new_point.controller_output.x) *
+                      cos(new_point.controller_output.y);
+
+      float acceleration_x = (controller_x_force - x_drag_force) / mass;
+      float acceleration_z = (controller_z_force - z_drag_force) / mass;
+      float acceleration_y =
+          (thrust_force + gravity_force - frontal_drag_force) / mass;
+      new_point.acceleration = {acceleration_x, acceleration_y, acceleration_z};
+      new_point.velocity.x =
+          sim_data.back().velocity.x + acceleration_x * settings.time_step;
+      new_point.velocity.y =
+          sim_data.back().velocity.y + acceleration_y * settings.time_step;
+      new_point.velocity.z =
+          sim_data.back().velocity.z + acceleration_z * settings.time_step;
+      new_point.position.x = sim_data.back().position.x +
+                             new_point.velocity.x * settings.time_step;
+      new_point.position.y = sim_data.back().position.y +
+                             new_point.velocity.y * settings.time_step;
+      new_point.position.z = sim_data.back().position.z +
+                             new_point.velocity.z * settings.time_step;
+
+      float aero_moment_arm = cg - cp;
+      float tvc_moment_arm = length_total-cg;
+
+      float torque_x = (x_drag_force * aero_moment_arm) + (controller_x_force * tvc_moment_arm);
+      float torque_z = (z_drag_force * aero_moment_arm) + (controller_z_force * tvc_moment_arm);
+
+      float angular_accel_x = torque_x / inertia_tensor_pitch_yaw;
+      float angular_accel_z = torque_z / inertia_tensor_pitch_yaw;
+      new_point.angular_velocity.x = sim_data.back().angular_velocity.x +
+                                     angular_accel_x * settings.time_step;
+      new_point.angular_velocity.y = sim_data.back().angular_velocity.y;
+      new_point.angular_velocity.z = sim_data.back().angular_velocity.z +
+                                     angular_accel_z * settings.time_step;
+
+      Quaternion delta_rotation = quaternion_class.EulerToQuaternion(
+          0.0f, new_point.angular_velocity.x * settings.time_step,
+          new_point.angular_velocity.z * settings.time_step);
+      new_point.orientation = sim_data.back().orientation * delta_rotation;
+
+      float norm = std::sqrt(new_point.orientation.w * new_point.orientation.w +
+                             new_point.orientation.x * new_point.orientation.x +
+                             new_point.orientation.y * new_point.orientation.y +
+                             new_point.orientation.z * new_point.orientation.z);
+      new_point.orientation = new_point.orientation / norm;
+      break;
+    }
+    case ControlMechanism::kFinActuation:
+      //   new_point.controller_output.x = pid_x.update(
+      //       0.0f, sim_data.back().orientation.pitch, settings.time_step);
+      //   new_point.controller_output.y = pid_z.update(
+      //       0.0f, sim_data.back().orientation.yaw, settings.time_step);
+      //   new_point.controller_output.roll = pid_roll.update(
+      //       0.0f, sim_data.back().orientation.roll, settings.time_step);
+      //   // Fin actuation only makes sense on a 4 fin rocket hence we do
+      //   something
+      //   // as follows. 12 O-clock fin follows controller_output.x + roll 3
+      //   O-clock
+      //   // follows controller_output.y + roll 6 O-clock follows -
+      //   // controller_output.x + roll 9 O-clock follows - controller output.y
+      //   +
+      //   // roll
+
+      new_point.controller_output.roll = 0.0f;
+      new_point.controller_output.x = 0.0f;
+      new_point.controller_output.y = 0.0f;
+      break;
+    default:
+      new_point.controller_output.x = 0.0f;
+      new_point.controller_output.y = 0.0f;
+      break;
+    }
+    sim_data.push_back(new_point);
+  }
+  return sim_data;
+}

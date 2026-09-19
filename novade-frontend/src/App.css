@@ -132,6 +132,9 @@ body {
   color: white;
   padding-top: 1vh;
   padding-left: 1vw;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
 }
 
 .ExportButton {
