@@ -11,7 +11,8 @@
 #include <set>
 #include <string>
 
-std::string Parser::program_ = Utils::ReadFileToString("/Users/aryankrishnan/NovADE/Rocket++/Parser/test.rpp");
+std::string Parser::program_ =
+    Utils::ReadFileToString("/Users/aryankrishnan/NovADE/Rocket++/test.rpp");
 std::vector<VariableDeclaration> Parser::variables_ = {};
 std::vector<Point> Parser::profile_;
 
@@ -810,7 +811,8 @@ int Parser::transpiler() {
   cylinder.push_back({0, body_radius - body_tube_thickness});
   cylinder.push_back({0, body_radius}); // Seal
   // Start writing the needed threejs code using lathe
-  std::ofstream outFile("../novade-frontend/public/out.js");
+  std::ofstream outFile(
+      "/Users/aryankrishnan/NovADE/novade-frontend/public/out.js");
   if (!outFile.is_open()) {
     std::cerr << "Error opening file!" << std::endl;
     return 1;
@@ -894,38 +896,35 @@ int Parser::transpiler() {
     }
   }
   // Write to html
-outFile
-      << "export function buildRocket(THREE) {\n"
-      << "    // --- Nosecone ---\n"
-      << "    const noseconePoints = [];\n";
+  outFile << "export function buildRocket(THREE) {\n"
+          << "    // --- Nosecone ---\n"
+          << "    const noseconePoints = [];\n";
   for (size_t i = 0; i < profile.size(); ++i) {
     outFile << "    noseconePoints.push(new THREE.Vector2(" << profile[i].y
             << ", " << profile[i].x << "));\n";
   }
-  outFile
-      << "    const noseconeGeometry = new "
-         "THREE.LatheGeometry(noseconePoints, 64);\n"
-      << "    const noseconeMaterial = new THREE.MeshStandardMaterial({ "
-         "color: 0xffffff, roughness: 0.5 });\n"
-      << "    const noseconeMesh = new THREE.Mesh(noseconeGeometry, "
-         "noseconeMaterial);\n\n"
-      << "noseconeMesh.name = 'nosecone'\n"
-      << "    // --- Body Tube ---\n"
-      << "    const bodyTubePoints = [];\n";
+  outFile << "    const noseconeGeometry = new "
+             "THREE.LatheGeometry(noseconePoints, 64);\n"
+          << "    const noseconeMaterial = new THREE.MeshStandardMaterial({ "
+             "color: 0xffffff, roughness: 0.5 });\n"
+          << "    const noseconeMesh = new THREE.Mesh(noseconeGeometry, "
+             "noseconeMaterial);\n\n"
+          << "noseconeMesh.name = 'nosecone'\n"
+          << "    // --- Body Tube ---\n"
+          << "    const bodyTubePoints = [];\n";
   for (size_t j = 0; j < cylinder.size(); ++j) {
     outFile << "    bodyTubePoints.push(new THREE.Vector2(" << cylinder[j].y
             << ", " << cylinder[j].x << "));\n";
   }
-  outFile
-      << "    const bodyTubeGeometry = new "
-         "THREE.LatheGeometry(bodyTubePoints, 64);\n"
-      << "    const bodyTubeMaterial = new THREE.MeshStandardMaterial({ "
-         "color: 0xb5651d, roughness: 0.8 });\n"
-      << "    const bodyTubeMesh = new THREE.Mesh(bodyTubeGeometry, "
-         "bodyTubeMaterial);\n\n"
+  outFile << "    const bodyTubeGeometry = new "
+             "THREE.LatheGeometry(bodyTubePoints, 64);\n"
+          << "    const bodyTubeMaterial = new THREE.MeshStandardMaterial({ "
+             "color: 0xb5651d, roughness: 0.8 });\n"
+          << "    const bodyTubeMesh = new THREE.Mesh(bodyTubeGeometry, "
+             "bodyTubeMaterial);\n\n"
           << "    bodyTubeMesh.name = 'bodytube';\n\n"
-      << "    // --- Fins ---\n"
-      << "    const finShape = new THREE.Shape();\n";
+          << "    // --- Fins ---\n"
+          << "    const finShape = new THREE.Shape();\n";
   for (size_t i = 0; i < fin_points.size(); ++i) {
     if (i == 0) {
       outFile << "    finShape.moveTo(" << fin_points[i].x << ", "
@@ -942,12 +941,11 @@ outFile
       << "    const finMaterial = new THREE.MeshStandardMaterial({ "
          "color: 0x888888, roughness: 0.6 });\n\n"
       << "    const rocket = new THREE.Group();\n"
-      << "    bodyTubeMesh.position.set(0, " << nose_cone_length
-      << ", 0);\n"
+      << "    bodyTubeMesh.position.set(0, " << nose_cone_length << ", 0);\n"
       << "    rocket.add(noseconeMesh);\n"
       << "    rocket.add(bodyTubeMesh);\n\n"
       << "    const nFins = " << count << ";\n"
-      << "    const posFromBottom = " << position_from_bottom << ";\n"
+      << "    const posFromBottom = -" << position_from_bottom << ";\n"
       << "    const bodyRadius = " << body_radius << ";\n"
       << "    for (let i = 0; i < nFins; i++) {\n"
       << "        const finMesh = new THREE.Mesh(finGeometry, finMaterial);\n"
@@ -957,8 +955,8 @@ outFile
       << "        finMesh.name = 'fin_' + i;\n"
       << "        const finPivot = new THREE.Object3D();\n"
       << "        finPivot.rotation.y = i * (2 * Math.PI / nFins);\n"
-      << "        finPivot.position.y = posFromBottom + "
-      << nose_cone_length << " + " << body_length << "\n"
+      << "        finPivot.position.y = posFromBottom + " << nose_cone_length
+      << " + " << body_length << "\n"
       << "        finPivot.add(finMesh);\n"
       << "        rocket.add(finPivot);\n"
       << "    }\n\n"
@@ -975,33 +973,38 @@ int Parser::Compile() {
     auto end = std::chrono::steady_clock::now();
     auto duration =
         std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-    std::cout << "Failure to Tokenize! Time taken: " << duration.count() << " microseconds. With\n";
+    std::cout << "Failure to Tokenize! Time taken: " << duration.count()
+              << " microseconds. With\n";
     return 1;
   }
   if (Parse() != 0) {
     auto end = std::chrono::steady_clock::now();
     auto duration =
         std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-    std::cout << "Failure to Parse! Time taken: " << duration.count() << " microseconds. With\n";
+    std::cout << "Failure to Parse! Time taken: " << duration.count()
+              << " microseconds. With\n";
     return 1;
   }
   if (semantic_analysis() != 0) {
     auto end = std::chrono::steady_clock::now();
     auto duration =
         std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-    std::cout << "Failure in Analysis! Time taken: " << duration.count() << " microseconds. With\n";
+    std::cout << "Failure in Analysis! Time taken: " << duration.count()
+              << " microseconds. With\n";
     return 1;
   }
   if (transpiler() != 0) {
     auto end = std::chrono::steady_clock::now();
     auto duration =
         std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-    std::cout << "Failure to Transpile! Time taken: " << duration.count() << " microseconds. With\n";
+    std::cout << "Failure to Transpile! Time taken: " << duration.count()
+              << " microseconds. With\n";
     return 1;
   }
   auto end = std::chrono::steady_clock::now();
   auto duration =
       std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-  std::cout << "Success! Time taken: " << duration.count() << " microseconds.\n \n";
+  std::cout << "Success! Time taken: " << duration.count()
+            << " microseconds.\n \n";
   return 0;
 }

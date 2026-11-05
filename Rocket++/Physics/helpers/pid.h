@@ -13,8 +13,10 @@ struct PIDController {
   float integral = 0.0f;
   float previous_error = 0.0f;
 
-  PIDController(float p = 0.0f, float i = 0.0f, float d = 0.0f, float max_out = 0.0f, float min_out = 0.0f)
-      : kp(p), ki(i), kd(d), max_output(max_out), min_output(min_out), integral(0.0f), previous_error(0.0f) {}
+  PIDController(float p = 0.0f, float i = 0.0f, float d = 0.0f,
+                float max_out = 0.0f, float min_out = 0.0f)
+      : kp(p), ki(i), kd(d), max_output(max_out), min_output(min_out),
+        integral(0.0f), previous_error(0.0f) {}
 
   float update(float setpoint, float measured_value, float dt) {
     float error = setpoint - measured_value;
@@ -26,6 +28,12 @@ struct PIDController {
     output = std::max(min_output, std::min(max_output, output));
     return output;
   }
+
+  void setgains(float p, float i, float d) {
+    kp = p;
+    ki = i;
+    kd = d;
+  }
 };
 
-#endif  // PHYSICS_HELPERS_PID_H_
+#endif // PHYSICS_HELPERS_PID_H_

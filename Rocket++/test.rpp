@@ -1,0 +1,73 @@
+Rocket {
+    NoseCone {
+        Type: "Ogive"
+        Diameter: 60mm
+        Length: 15cm
+        Material: 210kg/m^3
+        Thickness: 4mm
+        Shoulder {
+            Diameter: 49mm
+            Length: 30mm
+        }
+        Parachute {
+            Diameter: 38cm
+            Thickness: 2mm
+            Material: 1150kg/m^3
+        }
+    }
+
+    BodyTube {
+        Diameter: 60mm
+        Length: 600mm
+        Thickness: 4mm
+        Material: 1400kg/m^3
+    }
+
+    Fins {
+        Count: 4
+        Material: 700kg/m^3
+        Thickness: 3mm
+        Position_From_Bottom: 4cm
+        Shape {
+            Type: "Trapezoid"
+            RootChord: 150mm
+            TipChord: 60mm
+            Height: 70mm
+            Side2: 80mm
+        }
+    }
+
+    AvBay {
+        Shape {
+            Type: "Cylinder"
+            Diameter: 48mm
+            Length: 12cm
+        }
+        Material: 0.276g/cm^3
+        Position_From_Top: 20cm
+    }
+
+    ServoShit {
+        Shape {
+            Type: "Cylinder"
+            Diameter: 48mm
+            Length: 30mm
+        }
+        Material: 1.29g/cm^3
+        Position_From_Bottom: 14cm
+    }
+
+    Motor {
+        Name: "Gati E20"
+        TotalImpulse: 72Ns
+        BurnTime: 3s
+        MassWithFuel: 150g
+        DryMass: 90g
+        Position_From_Bottom: 0mm
+        Shape {
+            Type: "Cylinder"
+            Diameter: 22mm
+            Length: 125mm
+        }
+    }
+}

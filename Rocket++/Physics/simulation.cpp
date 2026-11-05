@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
-SimData run_full_sim(const SimSettings &settings,
+SimData run_full_sim(SimSettings &settings,
                      const SimPoint &initial_conditions) {
   SimData sim_data;
   sim_data.push_back(initial_conditions);
@@ -159,6 +159,25 @@ SimData run_full_sim(const SimSettings &settings,
                      std::abs(rel_wind_vel_z);
     }
 
+    if (settings.control_mechanism == ControlMechanism::kNone) {
+      settings.pid_settings_x.kp = 0.0f;
+      settings.pid_settings_x.ki = 0.0f;
+      settings.pid_settings_x.kd = 0.0f;
+      settings.pid_settings_z.kp = 0.0f;
+      settings.pid_settings_z.ki = 0.0f;
+      settings.pid_settings_z.kd = 0.0f;
+      settings.pid_settings_roll.kp = 0.0f;
+      settings.pid_settings_roll.ki = 0.0f;
+      settings.pid_settings_roll.kd = 0.0f;
+      settings.pid_settings_x.max_output = 0.0f;
+      settings.pid_settings_x.min_output = 0.0f;
+      settings.pid_settings_z.max_output = 0.0f;
+      settings.pid_settings_z.min_output = 0.0f;
+      settings.pid_settings_roll.max_output = 0.0f;
+      settings.pid_settings_roll.min_output = 0.0f;
+      settings.control_mechanism =
+          ControlMechanism::kTVC; // Use the TVC's codepath without a PID.
+    }
     if (settings.control_mechanism == ControlMechanism::kTVC) {
       if (rel_wind_vel_z != 0 && rel_wind_vel_x != 0) {
         x_drag_force += 0.25f * air_density * drag_coefficient_x * fin_area *
@@ -208,10 +227,12 @@ SimData run_full_sim(const SimSettings &settings,
                              new_point.velocity.z * settings.time_step;
 
       float aero_moment_arm = cg - cp;
-      float tvc_moment_arm = length_total-cg;
+      float tvc_moment_arm = length_total - cg;
 
-      float torque_x = (x_drag_force * aero_moment_arm) + (controller_x_force * tvc_moment_arm);
-      float torque_z = (z_drag_force * aero_moment_arm) + (controller_z_force * tvc_moment_arm);
+      float torque_x = (x_drag_force * aero_moment_arm) +
+                       (controller_x_force * tvc_moment_arm);
+      float torque_z = (z_drag_force * aero_moment_arm) +
+                       (controller_z_force * tvc_moment_arm);
 
       float angular_accel_x = torque_x / inertia_tensor_pitch_yaw;
       float angular_accel_z = torque_z / inertia_tensor_pitch_yaw;
@@ -233,26 +254,122 @@ SimData run_full_sim(const SimSettings &settings,
       new_point.orientation = new_point.orientation / norm;
       break;
     }
-    case ControlMechanism::kFinActuation:
-      //   new_point.controller_output.x = pid_x.update(
-      //       0.0f, sim_data.back().orientation.pitch, settings.time_step);
-      //   new_point.controller_output.y = pid_z.update(
-      //       0.0f, sim_data.back().orientation.yaw, settings.time_step);
-      //   new_point.controller_output.roll = pid_roll.update(
-      //       0.0f, sim_data.back().orientation.roll, settings.time_step);
-      //   // Fin actuation only makes sense on a 4 fin rocket hence we do
-      //   something
-      //   // as follows. 12 O-clock fin follows controller_output.x + roll 3
-      //   O-clock
-      //   // follows controller_output.y + roll 6 O-clock follows -
-      //   // controller_output.x + roll 9 O-clock follows - controller output.y
-      //   +
-      //   // roll
+    case ControlMechanism::kFinActuation: {
+      const auto euler =
+          quaternion_class.QuaternionToEuler(sim_data.back().orientation);
 
-      new_point.controller_output.roll = 0.0f;
-      new_point.controller_output.x = 0.0f;
-      new_point.controller_output.y = 0.0f;
+      const float v = sim_data.back().velocity.y;
+      if (std::abs(v) > 1.0f) {
+        const float v_sq = std::max(0.01f, std::min(std::abs(v * v), 100.0f));
+        pid_x.setgains(settings.pid_settings_x.kp / v_sq,
+                       settings.pid_settings_x.ki / v_sq,
+                       settings.pid_settings_x.kd / v_sq);
+        pid_z.setgains(settings.pid_settings_z.kp / v_sq,
+                       settings.pid_settings_z.ki / v_sq,
+                       settings.pid_settings_z.kd / v_sq);
+        pid_roll.setgains(settings.pid_settings_roll.kp / v_sq,
+                          settings.pid_settings_roll.ki / v_sq,
+                          settings.pid_settings_roll.kd / v_sq);
+      }
+
+      new_point.controller_output.x =
+          pid_x.update(0.0f, euler.pitch, settings.time_step);
+      new_point.controller_output.y =
+          pid_z.update(0.0f, euler.yaw, settings.time_step);
+      new_point.controller_output.roll =
+          pid_roll.update(0.0f, euler.roll, settings.time_step);
+
+      float fin_12 =
+          new_point.controller_output.x + new_point.controller_output.roll;
+      float fin_3 =
+          new_point.controller_output.y + new_point.controller_output.roll;
+      float fin_6 =
+          -new_point.controller_output.x + new_point.controller_output.roll;
+      float fin_9 =
+          -new_point.controller_output.y + new_point.controller_output.roll;
+
+      const float max_defl = settings.pid_settings_x.max_output;
+      const float min_defl = settings.pid_settings_x.min_output;
+      fin_12 = std::clamp(fin_12, min_defl, max_defl);
+      fin_3 = std::clamp(fin_3, min_defl, max_defl);
+      fin_6 = std::clamp(fin_6, min_defl, max_defl);
+      fin_9 = std::clamp(fin_9, min_defl, max_defl);
+
+      if (rel_wind_vel_z != 0 && rel_wind_vel_x != 0) {
+        x_drag_force += 0.25f * air_density * drag_coefficient_x * fin_area *
+                        rel_wind_vel_x * rel_wind_vel_x * rel_wind_vel_x /
+                        std::abs(rel_wind_vel_x);
+        z_drag_force += 0.25f * air_density * drag_coefficient_z * fin_area *
+                        rel_wind_vel_z * rel_wind_vel_z * rel_wind_vel_z /
+                        std::abs(rel_wind_vel_z);
+      }
+
+      const float axial_speed = sim_data.back().velocity.y;
+      const float dynamic_pressure =
+          0.5f * air_density * axial_speed * axial_speed;
+      const float fin_area_each = fin_area / 4.0f;
+      constexpr float kFinLiftSlope =
+          2.0f * 3.14159f; // TODO: Move from thin aerofoil theory to barrowman
+                           // some time in future.
+      const float fin_force_per_rad =
+          dynamic_pressure * fin_area_each * kFinLiftSlope;
+
+      controller_x_force = fin_force_per_rad * (fin_12 - fin_6);
+      controller_z_force = fin_force_per_rad * (fin_3 - fin_9);
+
+      float roll_torque =
+          fin_force_per_rad * body_radius * (fin_12 + fin_3 + fin_6 + fin_9);
+
+      float acceleration_x = (controller_x_force - x_drag_force) / mass;
+      float acceleration_z = (controller_z_force - z_drag_force) / mass;
+      float acceleration_y =
+          (thrust_force + gravity_force - frontal_drag_force) / mass;
+      new_point.acceleration = {acceleration_x, acceleration_y, acceleration_z};
+      new_point.velocity.x =
+          sim_data.back().velocity.x + acceleration_x * settings.time_step;
+      new_point.velocity.y =
+          sim_data.back().velocity.y + acceleration_y * settings.time_step;
+      new_point.velocity.z =
+          sim_data.back().velocity.z + acceleration_z * settings.time_step;
+      new_point.position.x = sim_data.back().position.x +
+                             new_point.velocity.x * settings.time_step;
+      new_point.position.y = sim_data.back().position.y +
+                             new_point.velocity.y * settings.time_step;
+      new_point.position.z = sim_data.back().position.z +
+                             new_point.velocity.z * settings.time_step;
+
+      float aero_moment_arm = cg - cp;
+      float fin_moment_arm = length_total - cg;
+
+      float torque_x = (x_drag_force * aero_moment_arm) +
+                       (controller_x_force * fin_moment_arm);
+      float torque_z = (z_drag_force * aero_moment_arm) +
+                       (controller_z_force * fin_moment_arm);
+
+      float angular_accel_x = torque_x / inertia_tensor_pitch_yaw;
+      float angular_accel_z = torque_z / inertia_tensor_pitch_yaw;
+      float angular_accel_roll = roll_torque / inertia_tensor_roll;
+
+      new_point.angular_velocity.x = sim_data.back().angular_velocity.x +
+                                     angular_accel_x * settings.time_step;
+      new_point.angular_velocity.y = sim_data.back().angular_velocity.y +
+                                     angular_accel_roll * settings.time_step;
+      new_point.angular_velocity.z = sim_data.back().angular_velocity.z +
+                                     angular_accel_z * settings.time_step;
+
+      Quaternion delta_rotation = quaternion_class.EulerToQuaternion(
+          new_point.angular_velocity.y * settings.time_step,
+          new_point.angular_velocity.x * settings.time_step,
+          new_point.angular_velocity.z * settings.time_step);
+      new_point.orientation = sim_data.back().orientation * delta_rotation;
+
+      float norm = std::sqrt(new_point.orientation.w * new_point.orientation.w +
+                             new_point.orientation.x * new_point.orientation.x +
+                             new_point.orientation.y * new_point.orientation.y +
+                             new_point.orientation.z * new_point.orientation.z);
+      new_point.orientation = new_point.orientation / norm;
       break;
+    }
     default:
       new_point.controller_output.x = 0.0f;
       new_point.controller_output.y = 0.0f;

@@ -9,8 +9,9 @@ use std::process::Command;
 #[tauri::command]
 fn run_compiler(source: String) -> Result<String, String> {
     let rocket_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Rocket++");
-    std::fs::write(rocket_dir.join("Parser/test.rpp"), source).map_err(|e| e.to_string())?;
+    std::fs::write(rocket_dir.join("test.rpp"), source).map_err(|e| e.to_string())?;
     let output = Command::new(rocket_dir.join("test"))
+        .arg("--no-sim")
         .current_dir(&rocket_dir)
         .output()
         .map_err(|e| e.to_string())?;
@@ -25,11 +26,28 @@ fn run_compiler(source: String) -> Result<String, String> {
     }
 }
 
+#[tauri::command]
+fn run_simulation(flags: String) -> bool {
+    let rocket_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Rocket++");
+    let output = Command::new(rocket_dir.join("test"))
+        .args(flags.split_whitespace())
+        .current_dir(&rocket_dir)
+        .output()
+        .map_err(|e| e.to_string());
+
+    return true;
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet, run_compiler])
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            run_compiler,
+            run_simulation
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

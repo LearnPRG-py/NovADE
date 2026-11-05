@@ -1,8 +1,8 @@
 #ifndef SYNTAXDATA_H_
 #define SYNTAXDATA_H_
 #include <map>
-#include <vector>
 #include <string>
+#include <vector>
 constexpr float kLayerThickness =
     1e-4; // Resolution detail for nose cone, 0.1mm.
 

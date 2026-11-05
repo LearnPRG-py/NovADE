@@ -2,8 +2,8 @@
 #include "../Parser/SyntaxData.h"
 #include "../Parser/core_parser.h"
 #include <cmath>
-#include <set>
 #include <iostream>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -435,11 +435,10 @@ float FindCenterOfPressure() {
 }
 
 FlightAnalysis GetRocketStatistics() {
-    MassProperties mass_props = FindMassProperties();
-    float cp = FindCenterOfPressure();
-      float body_diam = std::stof(Parser::FindVariableWithName("Rocket/BodyTube/Diameter")
-                .value()
-                .value);
-    std::cout << "Flight analysis completed successfully!" << std::endl;
-    return {mass_props.mass, mass_props.cg, cp, (cp - mass_props.cg)/body_diam};
+  MassProperties mass_props = FindMassProperties();
+  float cp = FindCenterOfPressure();
+  float body_diam = std::stof(
+      Parser::FindVariableWithName("Rocket/BodyTube/Diameter").value().value);
+  std::cout << "Flight analysis completed successfully!" << std::endl;
+  return {mass_props.mass, mass_props.cg, cp, (cp - mass_props.cg) / body_diam};
 }

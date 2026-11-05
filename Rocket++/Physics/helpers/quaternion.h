@@ -1,8 +1,8 @@
 #ifndef PHYSICS_HELPERS_QUATERNION_H_
 #define PHYSICS_HELPERS_QUATERNION_H_
 
-#include <string>
 #include <cmath>
+#include <string>
 
 struct EulerAngles {
   float roll;

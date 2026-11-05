@@ -83,7 +83,7 @@ struct SimSettings {
 
 typedef std::vector<SimPoint> SimData;
 SimData run_full_sim(
-    const SimSettings &settings,
+    SimSettings &settings,
     const SimPoint &initial_conditions = {
         {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {1, 0, 0, 0}, {0, 0, 0}});
 

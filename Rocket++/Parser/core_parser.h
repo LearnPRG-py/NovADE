@@ -1,6 +1,7 @@
 #ifndef CORE_PARSER_H_
 #define CORE_PARSER_H_
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "SyntaxData.h"
@@ -12,9 +13,11 @@ struct Point {
 };
 
 struct Parser {
-  static std::optional<VariableDeclaration> FindVariableWithName(std::string symbol_to_find);
+  static std::optional<VariableDeclaration>
+  FindVariableWithName(std::string symbol_to_find);
   static int Compile();
-  static std::vector<VariableDeclaration> variables_; // Stores variable declarations
+  static std::vector<VariableDeclaration>
+      variables_; // Stores variable declarations
   static std::string program_;
   static std::vector<Point> profile_;
   static std::set<std::string> find_custom_groups();

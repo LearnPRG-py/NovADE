@@ -1,4 +1,4 @@
-# completely random rocket btw...
+# This is fully custom made by gemini
 Rocket {
     NoseCone {
         Type: "Ogive"
@@ -25,7 +25,7 @@ Rocket {
     }
 
     Fins {
-        Count: 4
+        Count: 3
         Material: 700kg/m^3
         Thickness: 3mm
         Position_From_Bottom: 0mm

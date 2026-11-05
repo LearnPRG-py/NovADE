@@ -3,6 +3,19 @@ import { invoke } from "@tauri-apps/api/core";
 import Editor from "@monaco-editor/react";
 import * as THREE from "three";
 import { STLExporter } from "three/addons/exporters/STLExporter.js";
+import { RocketConfigModal } from "./sim_config.tsx";
+import { Sim } from "./SimWindow.tsx";
+import { message } from "@tauri-apps/plugin-dialog";
+
+async function showAlert() {
+  await message(
+    "Use Vectorial's VectorialTVC() class to program with vectorial. More features for vectorial integration comming soon! \n 1. Use the class constructor to pass in config in void start() {} You can see the config here in the TVC config section. \n 2. Use UpdateTVC() to run a TVC loop in Void Update() {}. \n 3. Use GetAngles() to get the current TVC angles for logging.",
+    {
+      title: "Vectorial integration",
+      kind: "info",
+    },
+  );
+}
 
 import "./App.css";
 
@@ -86,7 +99,8 @@ Rocket {
     }
 }
   `;
-  const delay = (ms: number | undefined) => new Promise((resolve) => setTimeout(resolve, ms));
+  const delay = (ms: number | undefined) =>
+    new Promise((resolve) => setTimeout(resolve, ms));
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rocketGroupRef = useRef<THREE.Group | null>(null);
@@ -155,13 +169,17 @@ Rocket {
   const [terminalOutput, setTerminalOutput] = useState("Ready.");
 
   async function onCompile(source: String) {
+    console.log("Called!");
     setTerminalOutput("Compiling...");
     try {
+      console.log("Log fetched!");
       const log = await invoke<string>("run_compiler", { source });
       setTerminalOutput(log || "Compiled successfully.");
 
-      const res = await fetch(`/out.js?t=${Date.now()}`);
+      const res = await fetch(`./out.js`);
+      console.log("Fetched!");
       const code = await res.text();
+      console.log(code);
       const fn = new Function(
         "THREE",
         code.replace("export function", "function") +
@@ -268,7 +286,10 @@ Rocket {
                 colors: {},
               });
               monaco.languages.registerCompletionItemProvider("novade", {
-                provideCompletionItems: (model: { getWordUntilPosition: (arg0: any) => any; }, position: { lineNumber: any; }) => {
+                provideCompletionItems: (
+                  model: { getWordUntilPosition: (arg0: any) => any },
+                  position: { lineNumber: any },
+                ) => {
                   const word = model.getWordUntilPosition(position);
                   const range = {
                     startLineNumber: position.lineNumber,
@@ -363,7 +384,17 @@ Rocket {
                   "8",
                   "9",
                 ],
-                provideCompletionItems: (model: { getValueInRange: (arg0: { startLineNumber: any; startColumn: number; endLineNumber: any; endColumn: any; }) => any; }, position: { lineNumber: any; column: any; }) => {
+                provideCompletionItems: (
+                  model: {
+                    getValueInRange: (arg0: {
+                      startLineNumber: any;
+                      startColumn: number;
+                      endLineNumber: any;
+                      endColumn: any;
+                    }) => any;
+                  },
+                  position: { lineNumber: any; column: any },
+                ) => {
                   const textUntilPosition = model.getValueInRange({
                     startLineNumber: position.lineNumber,
                     startColumn: 1,
@@ -416,6 +447,15 @@ Rocket {
               className="ExportButton"
             >
               Export to STL
+            </button>
+            <RocketConfigModal />
+            <button
+              className="ExportButton-vectorial"
+              onClick={() => {
+                showAlert();
+              }}
+            >
+              Program with Vectorial
             </button>
             <canvas className="webgl_canvas" ref={canvasRef}></canvas>
           </div>
