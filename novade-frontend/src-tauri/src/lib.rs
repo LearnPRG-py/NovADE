@@ -27,15 +27,26 @@ fn run_compiler(source: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn run_simulation(flags: String) -> bool {
-    let rocket_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Rocket++");
-    let output = Command::new(rocket_dir.join("test"))
-        .args(flags.split_whitespace())
-        .current_dir(&rocket_dir)
-        .output()
-        .map_err(|e| e.to_string());
+async fn run_simulation(flags: String) -> Result<(), String> {
+    // The simulator can take a while, so run it off the main thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let rocket_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Rocket++");
+        let output = Command::new(rocket_dir.join("test"))
+            .args(flags.split_whitespace())
+            .current_dir(&rocket_dir)
+            .output()
+            .map_err(|e| e.to_string())?;
 
-    return true;
+        if output.status.success() {
+            Ok(())
+        } else {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            Err(format!("{}\n{}", stdout, stderr))
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

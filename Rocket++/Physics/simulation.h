@@ -71,10 +71,10 @@ struct PIDSettings {
 };
 
 struct SimSettings {
-  float time_step;
-  float total_time;
-  Vector2D wind_speed;
-  ControlMechanism control_mechanism;
+  float time_step = 0.01f;
+  float total_time = 30.0f;
+  Vector2D wind_speed = {0.0f, 0.0f};
+  ControlMechanism control_mechanism = ControlMechanism::kNone;
   std::vector<TriggerActions> trigger_actions;
   PIDSettings pid_settings_x;
   PIDSettings pid_settings_z;

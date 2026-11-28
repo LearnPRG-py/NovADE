@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import "./app.css";
 import { invoke } from "@tauri-apps/api/core";
+import { message } from "@tauri-apps/plugin-dialog";
 import { useNavigate } from "react-router-dom";
 interface PidConfig {
   kp: string;
@@ -13,7 +14,7 @@ interface PidConfig {
 export const RocketConfigModal: React.FC = () => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<string>("tab-basics");
-  const [lastConfig, setlastConfig] = useState<string>("");
+  const [isRunning, setIsRunning] = useState<boolean>(false);
   const navigate = useNavigate();
 
   const [controlMechanism, setControlMechanism] =
@@ -47,24 +48,31 @@ export const RocketConfigModal: React.FC = () => {
 
   const getConfigString = (): string => {
     const formatPid = (p: PidConfig) =>
-      `{${p.kp},${p.ki},${p.kd},${p.max},${p.min}}`;
+      `${p.kp} ${p.ki} ${p.kd} ${p.max} ${p.min}`;
 
-    return `--total-time ${totalTime} --time-step ${timeStep} --wind-speed {${windX},${windY}} --pid-x ${formatPid(pidX)} --pid-z ${formatPid(pidZ)} --pid-roll ${formatPid(pidRoll)} ${controlMechanism}`;
+    return `--total-time ${totalTime} --time-step ${timeStep} --wind-speed ${windX} ${windY} --pid-x ${formatPid(pidX)} --pid-z ${formatPid(pidZ)} --pid-roll ${formatPid(pidRoll)} ${controlMechanism}`;
   };
 
   async function runSimulation() {
-    console.log("Called!");
-    const ret = invoke<boolean>("run_simulation", {
-      flags: lastConfig,
-    });
-    console.log("Done!");
-    navigate("/sim");
-    return ret;
-  }
+    const pidValues = [pidX, pidZ, pidRoll].flatMap((p) => Object.values(p));
+    const values = [totalTime, timeStep, windX, windY, ...pidValues];
+    if (values.some((v) => v.trim() === "" || !Number.isFinite(Number(v)))) {
+      await message("Every simulation setting needs a number.", {
+        title: "Invalid configuration",
+        kind: "error",
+      });
+      return;
+    }
 
-  function onClose() {
-    setlastConfig(getConfigString());
-    setIsOpen(false);
+    setIsRunning(true);
+    try {
+      await invoke("run_simulation", { flags: getConfigString() });
+      navigate("/sim");
+    } catch (err) {
+      await message(String(err), { title: "Simulation failed", kind: "error" });
+    } finally {
+      setIsRunning(false);
+    }
   }
 
   const handlePidChange = (
@@ -85,15 +93,16 @@ export const RocketConfigModal: React.FC = () => {
       <button
         className="ExportButton-below-second"
         onClick={() => runSimulation()}
+        disabled={isRunning}
       >
-        Simulate
+        {isRunning ? "Simulating..." : "Simulate"}
       </button>
 
       <div className={`modal-overlay ${isOpen ? "active" : ""}`}>
         <div className="modal-container">
           <div className="modal-header">
             <h2>Simulation Configuration</h2>
-            <button className="close-btn" onClick={() => onClose()}>
+            <button className="close-btn" onClick={() => setIsOpen(false)}>
               &times;
             </button>
           </div>

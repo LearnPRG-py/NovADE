@@ -16,17 +16,19 @@ int main(int argc, char *argv[]) {
             << std::endl;
   std::cout << "Stability: " << stats.stability << "cal" << std::endl;
 
-  if (argc == 1 && std::string(argv[0]) == "--no-sim") {
-    return 0;
+  for (int i = 1; i < argc; ++i) {
+    if (std::string(argv[i]) == "--no-sim") {
+      return 0;
+    }
   }
   SimSettings settings;
   // We expect the user to pass in arguments for each setting they plan to
-  // change. If they don't, we will use the default values. Callers send data in
-  // this manner:
-  // --total-time 30.0 --time-step 0.01 --wind-speed {0.0,5.0} --pid-x
-  // {0.5,0.05,0.1,0.13,-0.13} --pid-z {0.5,0.05,0.1,0.13,-0.13} --pid-roll
-  // {0.5,0.05,0.1,0.13,-0.13} --fin-control(or --tvc-control)
-  for (size_t i = 0; i < argc; ++i) {
+  // change. If they don't, we use the defaults in SimSettings. Callers send
+  // space separated values in this manner:
+  // --total-time 30.0 --time-step 0.01 --wind-speed 0.0 5.0
+  // --pid-x 0.5 0.05 0.1 0.13 -0.13 --pid-z 0.5 0.05 0.1 0.13 -0.13
+  // --pid-roll 0.5 0.05 0.1 0.13 -0.13 --fin-control (or --tvc-control)
+  for (int i = 1; i < argc; ++i) {
     // Args would follow the pattern of --arg-name arg-value, so we can check
     // for the arg-name and then read the next value as the arg-value.
     std::string arg = argv[i];
@@ -63,6 +65,12 @@ int main(int argc, char *argv[]) {
       settings.control_mechanism = ControlMechanism::kTVC;
     }
   }
+  // A non-positive time step would never reach total_time.
+  if (!(settings.time_step > 0.0f) || !(settings.total_time > 0.0f)) {
+    std::cerr << "--time-step and --total-time must be greater than 0"
+              << std::endl;
+    return 1;
+  }
   SimData sim_data = run_full_sim(settings);
 
   std::ofstream csv_file("./sim_output.csv");
@@ -71,15 +79,18 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  csv_file << "pos_x,pos_y,pos_z,"
+  csv_file << "time,"
+           << "pos_x,pos_y,pos_z,"
            << "vel_x,vel_y,vel_z,"
            << "acc_x,acc_y,acc_z,"
            << "ctrl_x,ctrl_y,ctrl_roll,"
            << "orient_w,orient_x,orient_y,orient_z,"
            << "ang_vel_x,ang_vel_y,ang_vel_z\n";
 
-  for (const SimPoint &point : sim_data) {
-    csv_file << point.position.x << "," << point.position.y << ","
+  for (size_t i = 0; i < sim_data.size(); ++i) {
+    const SimPoint &point = sim_data[i];
+    csv_file << i * settings.time_step << ","
+             << point.position.x << "," << point.position.y << ","
              << point.position.z << "," << point.velocity.x << ","
              << point.velocity.y << "," << point.velocity.z << ","
              << point.acceleration.x << "," << point.acceleration.y << ","
