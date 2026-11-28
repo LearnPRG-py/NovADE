@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import * as THREE from "three";
+import { invoke } from "@tauri-apps/api/core";
+import { message } from "@tauri-apps/plugin-dialog";
 
 import "./sim.css";
 
@@ -8,11 +10,35 @@ function Sim() {
   const [playing, setplaying] = useState<boolean>(false);
   const lastRef = useRef<number>(0);
   const [speed, setspeed] = useState<number>(1.0);
-  let max_time: number = 30;
-  let sim_step: number = 0.01;
+  const [max_time, setmax_time] = useState<number>(0);
+  const [sim_step, setsim_step] = useState<number>(0.01);
 
   const canvasRef = useRef(null);
   const rocketRef = useRef<THREE.Group | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadSim() {
+      try {
+        await invoke("load_sim");
+        const step = await invoke<number>("get_timestep");
+        const end = await invoke<number>("get_sim_end");
+        if (cancelled) return;
+        setsim_step(step);
+        setmax_time(end);
+      } catch (err) {
+        if (cancelled) return;
+        await message(String(err), {
+          title: "Couldn't load simulation",
+          kind: "error",
+        });
+      }
+    }
+    loadSim();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // 3JS Init
   useEffect(() => {
@@ -100,7 +126,8 @@ function Sim() {
     // TODO: Query your Rust/CSV data source here using `time`
   }, [time]);
 
-  const clampNumber = (val, min, max) => Math.min(Math.max(val, min), max);
+  const clampNumber = (val: number, min: number, max: number) =>
+    Math.min(Math.max(val, min), max);
 
   useEffect(() => {
     if (!playing) return;
@@ -109,12 +136,16 @@ function Sim() {
     const tick = (now: number) => {
       const dt = ((now - lastRef.current) * speed) / 1000;
       lastRef.current = now;
-      settime((t) => clampNumber(t + dt, 0, 30));
+      settime((t) => clampNumber(t + dt, 0, max_time));
       id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
-  }, [playing, speed]);
+  }, [playing, speed, max_time]);
+
+  useEffect(() => {
+    if (playing && time >= max_time) setplaying(false);
+  }, [time, playing, max_time]);
 
   function step_time(mult: number) {
     settime((prevTime) =>

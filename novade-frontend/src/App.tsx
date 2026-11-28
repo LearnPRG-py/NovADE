@@ -4,7 +4,6 @@ import Editor from "@monaco-editor/react";
 import * as THREE from "three";
 import { STLExporter } from "three/addons/exporters/STLExporter.js";
 import { RocketConfigModal } from "./sim_config.tsx";
-import { Sim } from "./SimWindow.tsx";
 import { message } from "@tauri-apps/plugin-dialog";
 
 async function showAlert() {
