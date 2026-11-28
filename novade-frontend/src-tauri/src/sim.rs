@@ -69,3 +69,9 @@ pub fn parse_csv(text: &str) -> Result<Vec<SimEntry>, String> {
     }
     Ok(entries)
 }
+
+pub fn entry_at(entries: &[SimEntry], time: f32) -> Option<&SimEntry> {
+    // Index of the first row with time > request.
+    let after = entries.partition_point(|entry| entry.time <= time);
+    entries.get(after.saturating_sub(1))
+}

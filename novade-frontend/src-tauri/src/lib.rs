@@ -83,6 +83,14 @@ fn get_sim_end(store: State<SimStore>) -> Result<f32, String> {
         .ok_or_else(|| "No simulation is loaded".to_string())
 }
 
+#[tauri::command]
+fn get_sim_data(time: f32, store: State<SimStore>) -> Result<sim::SimEntry, String> {
+    let entries = store.0.lock().map_err(|e| e.to_string())?;
+    sim::entry_at(&entries, time)
+        .cloned()
+        .ok_or_else(|| "No simulation is loaded".to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -94,7 +102,8 @@ pub fn run() {
             run_simulation,
             load_sim,
             get_timestep,
-            get_sim_end
+            get_sim_end,
+            get_sim_data
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
