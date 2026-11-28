@@ -5,6 +5,28 @@ import { message } from "@tauri-apps/plugin-dialog";
 
 import "./sim.css";
 
+interface SimData {
+  time: number;
+  position: [number, number, number];
+  velocity: [number, number, number];
+  acceleration: [number, number, number];
+  control: [number, number, number];
+  orientation: [number, number, number, number]; // w, x, y, z
+  angular_velocity: [number, number, number];
+}
+
+// NovaSim's quaternion uses X as the rocket's long axis, but three.js uses Y.
+function simToThreeQuaternion([w, x, y, z]: SimData["orientation"]) {
+  return new THREE.Quaternion(-z, -x, y, w);
+}
+
+function eulerDegrees([w, x, y, z]: SimData["orientation"]) {
+  const roll = Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y));
+  const pitch = Math.asin(Math.min(Math.max(2 * (w * y - x * z), -1), 1));
+  const yaw = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
+  return [roll, pitch, yaw].map(THREE.MathUtils.radToDeg);
+}
+
 function Sim() {
   const [time, settime] = useState<number>(0);
   const [playing, setplaying] = useState<boolean>(false);
@@ -15,6 +37,10 @@ function Sim() {
 
   const canvasRef = useRef(null);
   const rocketRef = useRef<THREE.Group | null>(null);
+  const [rocketLoaded, setrocketLoaded] = useState<boolean>(false);
+  const [simData, setsimData] = useState<SimData | null>(null);
+  const requestRef = useRef<number>(0);
+  const appliedRef = useRef<number>(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,10 +70,12 @@ function Sim() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    drawThree(canvas);
+    const controller = new AbortController();
+    drawThree(canvas, controller.signal);
+    return () => controller.abort();
   }, []);
 
-  async function drawThree(canvas: HTMLCanvasElement) {
+  async function drawThree(canvas: HTMLCanvasElement, signal: AbortSignal) {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x1a1a24);
 
@@ -59,6 +87,14 @@ function Sim() {
     const width = canvas.clientWidth || window.innerWidth;
     const height = canvas.clientHeight || window.innerHeight;
     renderer.setSize(width, height, false);
+
+    let frameId = 0;
+    signal.addEventListener("abort", () => {
+      cancelAnimationFrame(frameId);
+      renderer.dispose();
+      rocketRef.current = null;
+      setrocketLoaded(false);
+    });
 
     const camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 1000);
 
@@ -93,11 +129,21 @@ function Sim() {
       );
       const rocket = fn(THREE);
       rocket.rotateX(Math.PI);
-      rocket.position.y += 0.85;
-      scene.add(rocket);
+      if (signal.aborted) return;
+
+      // Wrap the model in a pivot at its middle, so it rotates about that point.
+      const box = new THREE.Box3().setFromObject(rocket);
+      const middle = (box.min.y + box.max.y) / 2;
+      rocket.position.y -= middle;
+      const pivot = new THREE.Group();
+      pivot.add(rocket);
+      pivot.userData.baseY = middle - box.min.y; // Rests the tail on the ground
+      pivot.position.y = pivot.userData.baseY;
+      scene.add(pivot);
 
       // Save rocket ref.
-      rocketRef.current = rocket;
+      rocketRef.current = pivot;
+      setrocketLoaded(true);
     } catch (err) {
       console.error("Failed to load rocket:", err);
     }
@@ -106,7 +152,7 @@ function Sim() {
 
     // Animation loop runs smoothly without recreating anything
     function animate() {
-      requestAnimationFrame(animate);
+      frameId = requestAnimationFrame(animate);
 
       if (rocketRef.current) {
         camera.position.copy(rocketRef.current.position).add(cameraOffset);
@@ -116,15 +162,33 @@ function Sim() {
       renderer.render(scene, camera);
     }
 
-    animate();
+    if (!signal.aborted) animate();
   }
 
   // 2. Update rocket position/rotation whenever `time` changes
   useEffect(() => {
-    if (!rocketRef.current) return;
+    if (max_time === 0) return; // Not loaded yet
+    const request = ++requestRef.current;
+    invoke<SimData>("get_sim_data", { time })
+      .then((data) => {
+        // Ignore replies older than the one already shown.
+        if (request < appliedRef.current) return;
+        appliedRef.current = request;
+        setsimData(data);
+      })
+      .catch((err) => console.error("Failed to get sim data:", err));
+  }, [time, max_time]);
 
-    // TODO: Query your Rust/CSV data source here using `time`
-  }, [time]);
+  useEffect(() => {
+    const rocket = rocketRef.current;
+    if (!rocket || !simData) return;
+    const [x, y, z] = simData.position;
+    rocket.position.set(x, rocket.userData.baseY + y, z);
+    rocket.quaternion.copy(simToThreeQuaternion(simData.orientation));
+  }, [simData, rocketLoaded]);
+
+  const format = (value?: number) => value?.toFixed(3) ?? "---";
+  const rotation = simData ? eulerDegrees(simData.orientation) : null;
 
   const clampNumber = (val: number, min: number, max: number) =>
     Math.min(Math.max(val, min), max);
@@ -178,27 +242,27 @@ function Sim() {
               <span className="axistitle">X</span>
               <span className="axistitle">Y</span>
               <span className="axistitle">Z</span>
-              <span className="axisvalue">X.XXX</span>
-              <span className="axisvalue">Y.YYY</span>
-              <span className="axisvalue">Z.ZZZ</span>
+              <span className="axisvalue">{format(simData?.position[0])}</span>
+              <span className="axisvalue">{format(simData?.position[1])}</span>
+              <span className="axisvalue">{format(simData?.position[2])}</span>
             </div>
             <h1 className="dataheader">Velocity</h1>
             <div className="velocity">
               <span className="axistitle">X</span>
               <span className="axistitle">Y</span>
               <span className="axistitle">Z</span>
-              <span className="axisvalue">X.XXX</span>
-              <span className="axisvalue">Y.YYY</span>
-              <span className="axisvalue">Z.ZZZ</span>
+              <span className="axisvalue">{format(simData?.velocity[0])}</span>
+              <span className="axisvalue">{format(simData?.velocity[1])}</span>
+              <span className="axisvalue">{format(simData?.velocity[2])}</span>
             </div>
-            <h1 className="dataheader">Rotation</h1>
+            <h1 className="dataheader">Rotation (deg)</h1>
             <div className="rotation">
-              <span className="axistitle">X</span>
-              <span className="axistitle">Y</span>
-              <span className="axistitle">Z</span>
-              <span className="axisvalue">X.XXX</span>
-              <span className="axisvalue">Y.YYY</span>
-              <span className="axisvalue">Z.ZZZ</span>
+              <span className="axistitle">Roll</span>
+              <span className="axistitle">Pitch</span>
+              <span className="axistitle">Yaw</span>
+              <span className="axisvalue">{format(rotation?.[0])}</span>
+              <span className="axisvalue">{format(rotation?.[1])}</span>
+              <span className="axisvalue">{format(rotation?.[2])}</span>
             </div>
           </div>
           <div className="graphpane">
