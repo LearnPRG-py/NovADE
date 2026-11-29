@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import "./app.css";
 import { invoke } from "@tauri-apps/api/core";
 import { message } from "@tauri-apps/plugin-dialog";
@@ -11,34 +11,48 @@ interface PidConfig {
   min: string;
 }
 
+const sessionValues = new Map<string, unknown>();
+
+function useSessionState<T>(key: string, initial: T) {
+  const [value, setValue] = useState<T>(() =>
+    sessionValues.has(key) ? (sessionValues.get(key) as T) : initial,
+  );
+  useEffect(() => {
+    sessionValues.set(key, value);
+  }, [key, value]);
+  return [value, setValue] as const;
+}
+
 export const RocketConfigModal: React.FC = () => {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<string>("tab-basics");
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const navigate = useNavigate();
 
-  const [controlMechanism, setControlMechanism] =
-    useState<string>("--fin-control");
-  const [totalTime, setTotalTime] = useState<string>("30.0");
-  const [timeStep, setTimeStep] = useState<string>("0.01");
-  const [windX, setWindX] = useState<string>("0.0");
-  const [windY, setWindY] = useState<string>("5.0");
+  const [controlMechanism, setControlMechanism] = useSessionState<string>(
+    "controlMechanism",
+    "--fin-control",
+  );
+  const [totalTime, setTotalTime] = useSessionState<string>("totalTime", "30.0");
+  const [timeStep, setTimeStep] = useSessionState<string>("timeStep", "0.01");
+  const [windX, setWindX] = useSessionState<string>("windX", "0.0");
+  const [windY, setWindY] = useSessionState<string>("windY", "5.0");
 
-  const [pidX, setPidX] = useState<PidConfig>({
+  const [pidX, setPidX] = useSessionState<PidConfig>("pidX", {
     kp: "0.5",
     ki: "0.05",
     kd: "0.1",
     max: "0.13",
     min: "-0.13",
   });
-  const [pidZ, setPidZ] = useState<PidConfig>({
+  const [pidZ, setPidZ] = useSessionState<PidConfig>("pidZ", {
     kp: "0.5",
     ki: "0.05",
     kd: "0.1",
     max: "0.13",
     min: "-0.13",
   });
-  const [pidRoll, setPidRoll] = useState<PidConfig>({
+  const [pidRoll, setPidRoll] = useSessionState<PidConfig>("pidRoll", {
     kp: "0.5",
     ki: "0.05",
     kd: "0.1",
@@ -109,7 +123,7 @@ export const RocketConfigModal: React.FC = () => {
 
           <div className="modal-body">
             {/* Sidebar Navigation */}
-            <div className="sidebar">
+            <div className="config-sidebar">
               <button
                 className={`nav-btn ${activeTab === "tab-basics" ? "active" : ""}`}
                 onClick={() => setActiveTab("tab-basics")}

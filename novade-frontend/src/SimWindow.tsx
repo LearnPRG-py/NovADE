@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { invoke } from "@tauri-apps/api/core";
 import { message } from "@tauri-apps/plugin-dialog";
+import { useNavigate } from "react-router-dom";
+import { ChartLineIcon, GaugeIcon, HouseIcon } from "@phosphor-icons/react";
 
 import "./sim.css";
 
@@ -41,6 +43,7 @@ function Sim() {
   const [simData, setsimData] = useState<SimData | null>(null);
   const requestRef = useRef<number>(0);
   const appliedRef = useRef<number>(0);
+  const navigate = useNavigate();
 
   useEffect(() => {
     let cancelled = false;
@@ -232,9 +235,15 @@ function Sim() {
       <div className="maincontent">
         <div className="sidebar">
           <div className="sidenav">
-            <button className="infobutton"></button>
-            <button className="graphbutton"></button>
-            <button className="homebutton"></button>
+            <button className="infobutton">
+              <GaugeIcon size="2vw" />
+            </button>
+            <button className="graphbutton">
+              <ChartLineIcon size="2vw" />
+            </button>
+            <button className="homebutton" onClick={() => navigate("/")}>
+              <HouseIcon size="2vw" />
+            </button>
           </div>
           <div className="infopane">
             <h1 className="dataheader">Position</h1>

@@ -179,10 +179,12 @@ SimData run_full_sim(SimSettings &settings,
           ControlMechanism::kTVC; // Use the TVC's codepath without a PID.
     }
     if (settings.control_mechanism == ControlMechanism::kTVC) {
-      if (rel_wind_vel_z != 0 && rel_wind_vel_x != 0) {
+      if (rel_wind_vel_x != 0) {
         x_drag_force += 0.25f * air_density * drag_coefficient_x * fin_area *
                         rel_wind_vel_x * rel_wind_vel_x * rel_wind_vel_x /
                         std::abs(rel_wind_vel_x);
+      }
+      if (rel_wind_vel_z != 0) {
         z_drag_force += 0.25f * air_density * drag_coefficient_z * fin_area *
                         rel_wind_vel_z * rel_wind_vel_z * rel_wind_vel_z /
                         std::abs(rel_wind_vel_z);
@@ -204,14 +206,24 @@ SimData run_full_sim(SimSettings &settings,
           settings.time_step);
       new_point.controller_output.roll = 0.0f;
       controller_x_force = sin(new_point.controller_output.x) * thrust_force;
-      controller_z_force = sin(new_point.controller_output.y) * thrust_force;
-      thrust_force *= cos(new_point.controller_output.x) *
-                      cos(new_point.controller_output.y);
+      controller_z_force = sin(new_point.controller_output.y) *
+                           cos(new_point.controller_output.x) * thrust_force;
 
-      float acceleration_x = (controller_x_force - x_drag_force) / mass;
-      float acceleration_z = (controller_z_force - z_drag_force) / mass;
+      const Quaternion gimbal = quaternion_class.EulerToQuaternion(
+          0.0f, -new_point.controller_output.x,
+          -new_point.controller_output.y);
+      const EulerAngles thrust_angles = quaternion_class.QuaternionToEuler(
+          sim_data.back().orientation * gimbal);
+      const float thrust_x = -std::sin(thrust_angles.pitch);
+      const float thrust_y =
+          std::cos(thrust_angles.pitch) * std::cos(thrust_angles.yaw);
+      const float thrust_z =
+          -std::cos(thrust_angles.pitch) * std::sin(thrust_angles.yaw);
+
+      float acceleration_x = (thrust_force * thrust_x - x_drag_force) / mass;
+      float acceleration_z = (thrust_force * thrust_z - z_drag_force) / mass;
       float acceleration_y =
-          (thrust_force + gravity_force - frontal_drag_force) / mass;
+          (thrust_force * thrust_y + gravity_force - frontal_drag_force) / mass;
       new_point.acceleration = {acceleration_x, acceleration_y, acceleration_z};
       new_point.velocity.x =
           sim_data.back().velocity.x + acceleration_x * settings.time_step;
@@ -255,12 +267,12 @@ SimData run_full_sim(SimSettings &settings,
       break;
     }
     case ControlMechanism::kFinActuation: {
-      const auto euler =
+      const EulerAngles euler =
           quaternion_class.QuaternionToEuler(sim_data.back().orientation);
 
       const float v = sim_data.back().velocity.y;
       if (std::abs(v) > 1.0f) {
-        const float v_sq = std::max(0.01f, std::min(std::abs(v * v), 100.0f));
+        const float v_sq = std::max(0.01f, std::min(std::abs(v * v), 1000000.0f));
         pid_x.setgains(settings.pid_settings_x.kp / v_sq,
                        settings.pid_settings_x.ki / v_sq,
                        settings.pid_settings_x.kd / v_sq);
@@ -295,10 +307,12 @@ SimData run_full_sim(SimSettings &settings,
       fin_6 = std::clamp(fin_6, min_defl, max_defl);
       fin_9 = std::clamp(fin_9, min_defl, max_defl);
 
-      if (rel_wind_vel_z != 0 && rel_wind_vel_x != 0) {
+      if (rel_wind_vel_x != 0) {
         x_drag_force += 0.25f * air_density * drag_coefficient_x * fin_area *
                         rel_wind_vel_x * rel_wind_vel_x * rel_wind_vel_x /
                         std::abs(rel_wind_vel_x);
+      }
+      if (rel_wind_vel_z != 0) {
         z_drag_force += 0.25f * air_density * drag_coefficient_z * fin_area *
                         rel_wind_vel_z * rel_wind_vel_z * rel_wind_vel_z /
                         std::abs(rel_wind_vel_z);
@@ -320,10 +334,16 @@ SimData run_full_sim(SimSettings &settings,
       float roll_torque =
           fin_force_per_rad * body_radius * (fin_12 + fin_3 + fin_6 + fin_9);
 
-      float acceleration_x = (controller_x_force - x_drag_force) / mass;
-      float acceleration_z = (controller_z_force - z_drag_force) / mass;
+      const float nose_x = -std::sin(euler.pitch);
+      const float nose_y = std::cos(euler.pitch) * std::cos(euler.yaw);
+      const float nose_z = -std::cos(euler.pitch) * std::sin(euler.yaw);
+
+      float acceleration_x =
+          (controller_x_force + thrust_force * nose_x - x_drag_force) / mass;
+      float acceleration_z =
+          (controller_z_force + thrust_force * nose_z - z_drag_force) / mass;
       float acceleration_y =
-          (thrust_force + gravity_force - frontal_drag_force) / mass;
+          (thrust_force * nose_y + gravity_force - frontal_drag_force) / mass;
       new_point.acceleration = {acceleration_x, acceleration_y, acceleration_z};
       new_point.velocity.x =
           sim_data.back().velocity.x + acceleration_x * settings.time_step;

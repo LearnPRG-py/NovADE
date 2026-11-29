@@ -75,6 +75,13 @@ fn get_timestep(store: State<SimStore>) -> Result<f32, String> {
 }
 
 #[tauri::command]
+async fn read_rpp_file() -> Result<String, String> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Rocket++/test.rpp");
+    std::fs::read_to_string(&path)
+        .map_err(|e| format!("Couldn't read {}: {}", path.display(), e))
+}
+
+#[tauri::command]
 fn get_sim_end(store: State<SimStore>) -> Result<f32, String> {
     let entries = store.0.lock().map_err(|e| e.to_string())?;
     entries
@@ -103,7 +110,8 @@ pub fn run() {
             load_sim,
             get_timestep,
             get_sim_end,
-            get_sim_data
+            get_sim_data,
+            read_rpp_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

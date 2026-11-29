@@ -19,85 +19,6 @@ async function showAlert() {
 import "./App.css";
 
 function App() {
-  const defaultCodeValue = `# This is fully custom made by gemini
-Rocket {
-    NoseCone {
-        Type: "Ogive"
-        Diameter: 54mm
-        Length: 10cm
-        Material: 1200kg/m^3
-        Thickness: 2mm
-        Shoulder {
-            Diameter: 50mm
-            Length: 50mm
-        }
-        Parachute {
-            Diameter: 600mm
-            Thickness: 0.1mm
-            Material: 1100kg/m^3
-        }
-    }
-
-    BodyTube {
-        Diameter: 54mm
-        Length: 800mm
-        Thickness: 2mm
-        Material: 1200kg/m^3
-    }
-
-    Fins {
-        Count: 3
-        Material: 700kg/m^3
-        Thickness: 3mm
-        Position_From_Bottom: 0mm
-        Shape {
-            Type: "Trapezoid"
-            RootChord: 120mm
-            TipChord: 60mm
-            Height: 70mm
-            Side2: 80mm
-        }
-    }
-
-    Motor {
-        Name: "Cesaroni H100"
-        TotalImpulse: 240Ns
-        BurnTime: 2.4s
-        MassWithFuel: 0.25kg
-        DryMass: 0.12kg
-        Position_From_Bottom: 0mm
-        Shape {
-            Type: "Cylinder"
-            Diameter: 29mm
-            Length: 200mm
-        }
-        Curve [
-            {
-                time: 0.0s, force: 0N
-            }
-            {
-                time: 0.1s, force: 120N
-            }
-            {
-                time: 1.2s, force: 100N
-            }
-            {
-                time: 2.4s, force: 0N
-            }
-        ]
-    }
-
-    AvBay {
-        Shape {
-            Type: "Cylinder"
-            Diameter: 50mm
-            Length: 150mm
-        }
-        Material: 1100kg/m^3
-        Position_From_Top: 300mm
-    }
-}
-  `;
   const delay = (ms: number | undefined) =>
     new Promise((resolve) => setTimeout(resolve, ms));
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -164,7 +85,8 @@ Rocket {
       renderer.dispose();
     };
   }, []);
-  const [_editorValue, setEditorValue] = useState(defaultCodeValue);
+  // null until test.rpp has been read
+  const [editorValue, setEditorValue] = useState<string | null>(null);
   const [terminalOutput, setTerminalOutput] = useState("Ready.");
 
   async function onCompile(source: String) {
@@ -213,7 +135,22 @@ Rocket {
   }
 
   useEffect(() => {
-    onCompile(defaultCodeValue);
+    let cancelled = false;
+    invoke<string>("read_rpp_file")
+      .then((source) => {
+        if (cancelled) return;
+        setEditorValue(source);
+        onCompile(source);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        // Don't compile here, as that would overwrite test.rpp.
+        setEditorValue("");
+        setTerminalOutput(String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   async function exportAllSTLs(rocket: THREE.Group) {
@@ -246,7 +183,7 @@ Rocket {
       <div className="topbar"></div>
       <div className="kartoffelpuffer">
         <div className="editor">
-          <Editor
+          {editorValue !== null && <Editor
             beforeMount={(monaco) => {
               monaco.languages.register({ id: "novade" });
               monaco.languages.setMonarchTokensProvider("novade", {
@@ -427,7 +364,7 @@ Rocket {
             }}
             height="100%"
             width="100%"
-            defaultValue={defaultCodeValue}
+            defaultValue={editorValue}
             language="novade"
             theme="novade-dark"
             onChange={async (value) => {
@@ -435,7 +372,7 @@ Rocket {
               await delay(200);
               onCompile(value ?? "");
             }}
-          />
+          />}
         </div>
         <div className="out">
           <div className="preview">

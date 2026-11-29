@@ -58,7 +58,7 @@ Rocket {
     }
 
     Motor {
-        Name: "Gati E20"
+        Name: "Gati F30"
         TotalImpulse: 72Ns
         BurnTime: 3s
         MassWithFuel: 150g
