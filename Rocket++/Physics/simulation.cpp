@@ -323,8 +323,7 @@ SimData run_full_sim(SimSettings &settings,
           0.5f * air_density * axial_speed * axial_speed;
       const float fin_area_each = fin_area / 4.0f;
       constexpr float kFinLiftSlope =
-          2.0f * 3.14159f; // TODO: Move from thin aerofoil theory to barrowman
-                           // some time in future.
+          2.0f * 3.14159f; // Lift slope for thin airfoils in incompressible flow.
       const float fin_force_per_rad =
           dynamic_pressure * fin_area_each * kFinLiftSlope;
 

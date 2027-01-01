@@ -11,3 +11,5 @@ novade-frontend/public/out.js
 Rocket++/test
 Rocket++/sim_output.csv
 Rocket++/sim_grapher.py
+/build
+/.cache

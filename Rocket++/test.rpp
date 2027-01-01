@@ -47,13 +47,13 @@ Rocket {
         Position_From_Top: 20cm
     }
 
-    ServoShit {
+    ServoStuff {
         Shape {
             Type: "Cylinder"
             Diameter: 48mm
             Length: 30mm
         }
-        Material: 1.29g/cm^3
+        Material: 1290kg/m^3
         Position_From_Bottom: 14cm
     }
 
